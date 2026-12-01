@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>livesub 使用說明</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e4e2dc; --accent: #c2410c; --accent-soft: #fdeee6; --code: #f1efea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161616; --card: #1f1f1f; --ink: #f2f2f2; --muted: #a1a1a6;
+      --line: #2e2e2e; --accent: #fb923c; --accent-soft: #2a1d14; --code: #2a2a2a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.75 -apple-system, "PingFang TC", "Heiti TC", sans-serif;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 56px 24px 80px; }
+  header { margin-bottom: 40px; }
+  .eyebrow { color: var(--accent); font-weight: 600; letter-spacing: .08em; font-size: 13px; }
+  h1 { font-size: 36px; line-height: 1.25; margin: 6px 0 12px; }
+  .lede { color: var(--muted); font-size: 17px; margin: 0; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 28px 0 0; }
+  nav a {
+    font-size: 14px; color: var(--ink); text-decoration: none; padding: 6px 12px;
+    border: 1px solid var(--line); border-radius: 999px; background: var(--card);
+  }
+  nav a:hover { border-color: var(--accent); color: var(--accent); }
+  section { margin-top: 48px; }
+  h2 { font-size: 22px; margin: 0 0 14px; padding-top: 8px; }
+  h2 .num { color: var(--accent); margin-right: 8px; font-variant-numeric: tabular-nums; }
+  p { margin: 0 0 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; }
+  ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; }
+  ol.steps > li { counter-increment: s; position: relative; padding: 0 0 18px 44px; }
+  ol.steps > li:last-child { padding-bottom: 0; }
+  ol.steps > li::before {
+    content: counter(s); position: absolute; left: 0; top: 2px; width: 28px; height: 28px;
+    border-radius: 50%; background: var(--accent-soft); color: var(--accent);
+    font-weight: 700; font-size: 14px; display: grid; place-items: center;
+  }
+  code, kbd {
+    font: 14px "SF Mono", Menlo, monospace; background: var(--code);
+    padding: 2px 7px; border-radius: 6px;
+  }
+  .muted { color: var(--muted); font-size: 14px; }
+
+  /* mock of the subtitle bar */
+  .stage {
+    border-radius: 14px; aspect-ratio: 16 / 7; position: relative; overflow: hidden;
+    background: linear-gradient(135deg, #3b4a5a, #1d2430 60%, #0f141b);
+  }
+  .stage .bar {
+    position: absolute; left: 50%; bottom: 8%; transform: translateX(-50%);
+    width: 78%; text-align: center; background: rgba(0,0,0,.55); border-radius: 10px;
+    padding: 10px 14px; color: #fff; text-shadow: 0 1px 3px #000;
+  }
+  .stage .zh { font-size: clamp(16px, 3.2vw, 24px); font-weight: 600; }
+  .stage .ja { font-size: clamp(11px, 1.8vw, 13px); color: #d9d9d9; }
+  .stage .tag {
+    position: absolute; top: 12px; left: 14px; font-size: 12px; color: #cbd5e1;
+    border: 1px solid rgba(255,255,255,.25); padding: 2px 8px; border-radius: 999px;
+  }
+
+  /* mock of the menu */
+  .menu { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 620px) { .menu { grid-template-columns: 1fr; } }
+  .menubox {
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 6px; font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.08);
+  }
+  .menubox div { display: flex; justify-content: space-between; padding: 5px 10px; border-radius: 6px; }
+  .menubox div span:last-child { color: var(--muted); font-size: 13px; }
+  .menubox .hl { background: var(--accent); color: #fff; }
+  .menubox .hl span:last-child { color: #fff; }
+  .menubox .dim { color: var(--muted); }
+  .menubox hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 13px; }
+  td:first-child { white-space: nowrap; }
+
+  details { border-bottom: 1px solid var(--line); padding: 12px 0; }
+  details:first-of-type { border-top: 1px solid var(--line); }
+  summary { cursor: pointer; font-weight: 600; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "＋"; color: var(--accent); margin-right: 10px; }
+  details[open] summary::before { content: "－"; }
+  details p { margin: 10px 0 0 30px; }
+
+  .note {
+    border-left: 3px solid var(--accent); background: var(--accent-soft);
+    padding: 12px 16px; border-radius: 0 10px 10px 0; font-size: 15px;
+  }
+  footer { margin-top: 64px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="eyebrow">LIVESUB · 使用說明</div>
+  <h1>日文影片，即時中文字幕</h1>
+  <p class="lede">livesub 會聽你 Mac 正在播放的聲音，把日文即時翻成繁體中文，顯示在畫面最上層。任何網站、任何 App、全螢幕都可以用。全部在你的 Mac 上執行，不需要網路 API，也不用付費。</p>
+  <nav>
+    <a href="#start">開始使用</a>
+    <a href="#menu">選單列按鈕</a>
+    <a href="#tips">小技巧</a>
+    <a href="#faq">常見問題</a>
+    <a href="#commands">指令</a>
+  </nav>
+</header>
+
+<section>
+  <div class="stage">
+    <span class="tag">影片畫面</span>
+    <div class="bar">
+      <div class="zh">我們明天一起去看海吧</div>
+      <div class="ja">明日、一緒に海を見に行こうよ</div>
+    </div>
+  </div>
+  <p class="muted" style="margin-top:10px">字幕條會浮在所有視窗上面。用滑鼠拖曳就能移到任何位置；沒有人說話時會自動淡出。</p>
+</section>
+
+<section id="start">
+  <h2><span class="num">01</span>開始使用</h2>
+  <div class="card">
+    <ol class="steps">
+      <li>在「應用程式」資料夾雙擊 <b>Livesub</b>（或按 <kbd>⌘</kbd> + <kbd>空白鍵</kbd> 搜尋 Livesub）。</li>
+      <li>字幕條會先顯示「載入中」，大約 10–20 秒後變成<b>「字幕準備好了」</b>。</li>
+      <li>在選單列的字幕圖示 → <b>影片類型</b>，選你要看的類型。它會記住，下次不用再選。</li>
+      <li>去播放日文影片。說話的人停頓後，字幕大約 2–3 秒內出現。</li>
+      <li>看完了：點選單列的字幕圖示 → <b>結束 livesub</b>。</li>
+    </ol>
+  </div>
+  <p class="note" style="margin-top:16px">第一次使用時，macOS 會問要不要讓 Livesub 錄製螢幕與系統音訊，請按<b>允許</b>。livesub 只聽聲音，不會錄影，也不會上傳任何東西。</p>
+</section>
+
+<section id="menu">
+  <h2><span class="num">02</span>選單列按鈕</h2>
+  <p>livesub 執行時，螢幕最上方的選單列會出現一個字幕泡泡圖示。點它就有這些功能：</p>
+  <p class="note">圖示被瀏海擋住了？有三個方法打開同一個選單：<br>
+  ① 隨時按 <kbd>⌃ Control</kbd> + <kbd>⌥ Option</kbd> + <kbd>S</kbd>，選單會出現在滑鼠旁邊。<br>
+  ② 在字幕條上按右鍵（或 Control + 點一下）。<br>
+  ③ 按住 <kbd>⌘</kbd> 把字幕圖示拖到右邊、靠近時鐘的位置，它會記住，不會再被擠到瀏海後面。</p>
+  <div class="menu">
+    <div class="menubox">
+      <div class="dim"><span>livesub 即時字幕 · 執行中</span><span></span></div>
+      <hr>
+      <div class="hl"><span>使用說明 User Guide</span><span>⌘?</span></div>
+      <hr>
+      <div><span>影片類型</span><span>▸</span></div>
+      <hr>
+      <div><span>字體放大</span><span>⌘+</span></div>
+      <div><span>字體縮小</span><span>⌘−</span></div>
+      <div><span>✓ 顯示日文原文</span><span>⌘J</span></div>
+      <div><span>暫時隱藏字幕</span><span>⌘H</span></div>
+      <div><span>字幕位置重設</span><span>⌘R</span></div>
+      <hr>
+      <div><span>結束 livesub</span><span>⌘Q</span></div>
+    </div>
+    <table>
+      <tr><th>功能</th><th>用途</th></tr>
+      <tr><td>使用說明</td><td>打開這一頁。</td></tr>
+      <tr><td>影片類型</td><td>劇集／動畫／綜藝／成人。翻譯語氣會配合類型，馬上生效，而且會記住。</td></tr>
+      <tr><td>字體放大／縮小</td><td>立即調整字幕大小。</td></tr>
+      <tr><td>顯示日文原文</td><td>開關中文下方的小字日文，學日文時很好用。</td></tr>
+      <tr><td>暫時隱藏字幕</td><td>先藏起來，但還在繼續聽，再點一次就回來。</td></tr>
+      <tr><td>字幕位置重設</td><td>拖到找不到了？放回畫面下方中間。</td></tr>
+      <tr><td>結束 livesub</td><td>完全關閉，字幕條和 Terminal 裡的程式都會停。</td></tr>
+    </table>
+  </div>
+  <p class="muted" style="margin-top:12px">快捷鍵只在選單打開時有效，不會影響你正在看影片的 App。字體大小、日文原文、影片類型都會自動記住。</p>
+</section>
+
+<section id="tips">
+  <h2><span class="num">03</span>小技巧</h2>
+  <div class="card">
+    <p><b>音量要開著。</b>livesub 聽的是 Mac 播出的聲音，靜音就沒有字幕。戴耳機也可以。</p>
+    <p><b>拖動時間軸沒問題。</b>它只聽「現在」播放的聲音，所以快轉、倒轉都不會錯亂。</p>
+    <p><b>一次只播一個聲音。</b>同時開兩部影片或有通知音效，字幕會混在一起。</p>
+    <p style="margin:0"><b>每次的字幕都會存檔。</b>在家目錄的 <code>Subtitles</code> 資料夾，檔名像 <code>live-20261201-2130.txt</code>，可以回頭查。</p>
+  </div>
+</section>
+
+<section id="faq">
+  <h2><span class="num">04</span>常見問題</h2>
+  <details>
+    <summary>完全沒有字幕出現</summary>
+    <p>多半是權限。打開「系統設定 → 隱私權與安全性 → 螢幕與系統錄音」，把 <b>Livesub</b> 打開（用 Terminal 執行的話是 <b>Terminal</b>），然後結束 livesub 再重新打開。</p>
+  </details>
+  <details>
+    <summary>雙擊 Livesub 好像沒反應</summary>
+    <p>它沒有 Dock 圖示，只會出現字幕條和選單列圖示。如果都沒出現，看看 <code>~/.livesub/livesub.log</code> 最後幾行的錯誤訊息。</p>
+  </details>
+  <details>
+    <summary>字幕比畫面慢</summary>
+    <p>正常。它要等一句話講完才翻，因為日文的動詞在句尾，太早翻容易錯。通常慢 1–3 秒。</p>
+  </details>
+  <details>
+    <summary>翻譯怪怪的</summary>
+    <p>翻譯模型在你的 Mac 上執行，比雲端的大型 AI 小，偶爾會不自然。背景音樂很大、很多人同時講話時也比較容易出錯。</p>
+  </details>
+  <details>
+    <summary>出現奇怪的句子，例如「ご視聴ありがとうございました」</summary>
+    <p>這是語音模型在安靜或只有音樂時「幻聽」。大部分已經自動過濾，偶爾漏網，可以忽略。</p>
+  </details>
+  <details>
+    <summary>風扇變大聲、比較耗電</summary>
+    <p>因為 AI 是在你的 Mac 上跑的。插著電源看比較好；不用時記得結束 livesub。</p>
+  </details>
+  <details>
+    <summary>輸入 livesub 顯示 command not found</summary>
+    <p>開一個新的 Terminal 視窗（<kbd>⌘</kbd> + <kbd>N</kbd>）再試。還是不行就輸入 <code>source ~/.zshrc</code>。</p>
+  </details>
+</section>
+
+<section id="commands">
+  <h2><span class="num">05</span>指令（進階，用 Terminal）</h2>
+  <table>
+    <tr><th>輸入</th><th>效果</th></tr>
+    <tr><td><code>livesub</code></td><td>正常開始</td></tr>
+    <tr><td><code>livesub --size 36</code></td><td>用比較大的字開始（預設 30）</td></tr>
+    <tr><td><code>livesub --no-ja</code></td><td>只顯示中文</td></tr>
+    <tr><td><code>livesub --no-translate</code></td><td>只顯示日文（練聽力用）</td></tr>
+    <tr><td><code>livesub --genre anime</code></td><td>指定影片類型（也可以在選單列直接選）</td></tr>
+    <tr><td><code>livesub --keep-sounds</code></td><td>連「あっ」「んっ」這類短聲音也顯示（預設會略過）</td></tr>
+  </table>
+</section>
+
+<footer>livesub · 語音辨識 Whisper · 翻譯 Qwen（透過 Ollama）· 全部在本機執行</footer>
+</div>
+</body>
+</html>
