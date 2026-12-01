@@ -31,7 +31,7 @@ from pathlib import Path
 
 import numpy as np
 
-VERSION = "1.3"
+VERSION = "1.4.1"
 APP_DIR = Path(__file__).resolve().parent
 AUDIOTAP = APP_DIR / "audiotap"
 OVERLAY = APP_DIR / "overlay"
@@ -64,7 +64,7 @@ HALLUCINATIONS = {
 
 stop = threading.Event()
 SETTINGS_FILE = APP_DIR / "settings.json"
-DEFAULTS = {"genre": "drama", "size": 30, "show_ja": True, "hearing": "turbo"}
+DEFAULTS = {"genre": "drama", "size": 30, "show_ja": True, "hearing": "turbo", "fast": False}
 FROM_APP = not sys.stdout.isatty()     # double-clicked the app (no Terminal window)
 
 
@@ -322,30 +322,52 @@ def leaked(zh, ja):
     return bool(KANA.search(zh)) or any(w not in ja for w in ENGLISH.findall(zh))
 
 
-def translate(ja, context, model, opencc, genre="drama"):
-    zh = _translate_once(ja, context, model, opencc, genre)
+SYSTEM_FAST = ("Translate the Japanese subtitle line into natural Traditional Chinese (Taiwan). "
+               "Add punctuation; keep questions as questions. Output only Chinese: no notes, English or kana.")
+FAST_CONTEXT = 3      # fast mode: fewer earlier lines = less for the model to read
+
+
+def translate(ja, context, model, opencc, genre="drama", fast=False):
+    if fast:
+        context = context[-FAST_CONTEXT:]
+    zh = _translate_once(ja, context, model, opencc, genre, fast=fast)
     if leaked(zh, ja):
         # Ask again, this time in Chinese, which Qwen follows more reliably.
-        retry = _translate_once(ja, context, model, opencc, genre,
+        retry = _translate_once(ja, context, model, opencc, genre, fast=fast,
                                 extra="上一次的輸出混入了日文或英文。請只用繁體中文翻譯，不要出現任何假名或英文。")
         if not leaked(retry, ja) or len(KANA.findall(retry)) < len(KANA.findall(zh)):
             zh = retry
-        zh = ENGLISH.sub("", zh) if not ENGLISH.search(ja) else zh
+        if fast and leaked(zh, ja):
+            # Fast mode failed twice: one more try with the full (normal-mode) instructions.
+            full = _translate_once(ja, context, model, opencc, genre, fast=False)
+            if not leaked(full, ja) or len(KANA.findall(full)) < len(KANA.findall(zh)):
+                zh = full
+        if not ENGLISH.search(ja):
+            zh = ENGLISH.sub("", zh)
+    return tidy(zh)
+
+
+def tidy(zh):
+    """Close up gaps left behind when stray English words are removed."""
+    zh = re.sub(r"[ \t\u3000]{2,}", " ", zh)
+    zh = re.sub(r"\s+([，。、！？；：…」』,.!?])", r"\1", zh)     # no space before punctuation
+    zh = re.sub(r"(?<=[\u4e00-\u9fff，。、]) (?=[\u4e00-\u9fff])", "", zh)   # no space between Chinese
     return zh.strip()
 
 
-def _translate_once(ja, context, model, opencc, genre="drama", extra=""):
+def _translate_once(ja, context, model, opencc, genre="drama", extra="", fast=False):
     ctx = "\n".join(f"日：{a}\n中：{b}" for a, b in context)
+    system = (SYSTEM_FAST if fast else SYSTEM) + " " + GENRES.get(genre, "") + (" " + extra if extra else "")
     user = (f"Earlier lines (context only, don't translate):\n{ctx}\n\n" if ctx else "") \
         + f"Translate this line:\n{ja}"
     out = ollama_post("/api/chat", {
         "model": model,
-        "messages": [{"role": "system", "content": SYSTEM + " " + GENRES.get(genre, "") + (" " + extra if extra else "")},
+        "messages": [{"role": "system", "content": system},
                      {"role": "user", "content": user}],
         "stream": False,
         "think": False,
         "keep_alive": "30m",
-        "options": {"temperature": 0.2, "num_predict": 150},
+        "options": {"temperature": 0.2, "num_predict": 80 if fast else 150},
     })
     return clean_zh(out["message"]["content"], opencc)
 
@@ -395,7 +417,8 @@ class Display:
         self.lock = threading.Lock()
         if OVERLAY.exists():
             cmd = [str(OVERLAY), "--size", str(st["size"]), "--genre", st["genre"],
-                   "--guide", str(GUIDE)] + ([] if st["show_ja"] else ["--no-ja"])
+                   "--guide", str(GUIDE)] + ([] if st["show_ja"] else ["--no-ja"]) \
+                + (["--fast"] if st.get("fast") else [])
             self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                          text=True, stderr=subprocess.DEVNULL)
             threading.Thread(target=self._listen, daemon=True).start()
@@ -468,6 +491,7 @@ INCOMPLETE_END = re.compile(
 COMPLETE_WORDS = ("こんにちは", "もっと", "ずっと", "ちょっと", "きっと", "やっと", "そっと",
                   "ほっと", "本当に", "確かに", "では", "じゃあ", "それでは")
 HOLD_SEC = 2.5      # longest we wait for the rest of a sentence
+HOLD_SEC_FAST = 1.8 # same, in fast mode
 MAX_JOIN = 60       # never build lines longer than this (characters)
 
 
@@ -489,7 +513,8 @@ def translator(tr_q, display, model, no_translate, opencc, st):
             piece, hear = tr_q.get(timeout=0.3)
         except queue.Empty:
             # Rest of the sentence never came: show what we have.
-            if pending and time.time() - pending_since > HOLD_SEC:
+            hold = HOLD_SEC_FAST if st.get("fast") else HOLD_SEC
+            if pending and time.time() - pending_since > hold:
                 ja, pending = pending, ""
             else:
                 continue
@@ -508,7 +533,7 @@ def translator(tr_q, display, model, no_translate, opencc, st):
             continue
         t0 = time.time()
         try:
-            zh = translate(ja, list(context), model, opencc, st["genre"]) or ja
+            zh = translate(ja, list(context), model, opencc, st["genre"], st.get("fast", False)) or ja
         except Exception as e:
             print(f"[translate error] {e}", file=sys.stderr)
             zh = ja
@@ -518,7 +543,7 @@ def translator(tr_q, display, model, no_translate, opencc, st):
                 log("Ollama stopped. Restarting it…")
                 if start_ollama_quietly():
                     try:
-                        zh = translate(ja, list(context), model, opencc, st["genre"]) or ja
+                        zh = translate(ja, list(context), model, opencc, st["genre"], st.get("fast", False)) or ja
                     except Exception as e2:
                         print(f"[translate error] {e2}", file=sys.stderr)
         context.append((ja, zh))
@@ -535,6 +560,7 @@ def main():
                     help="what you're watching: drama, anime, variety, adult (remembered)")
     ap.add_argument("--hearing", choices=list(HEARING_MODELS),
                     help="speech model: turbo (default) or kotoba (Japanese-specialized)")
+    ap.add_argument("--fast", action="store_true", help="fast mode: subtitles sooner, a little less context")
     ap.add_argument("--keep-sounds", action="store_true", help="also subtitle short sounds like あっ/んっ")
     ap.add_argument("--model", default=OLLAMA_MODEL, help=f"Ollama model (default {OLLAMA_MODEL})")
     a = ap.parse_args()
@@ -545,6 +571,7 @@ def main():
     if a.size: st["size"] = a.size
     if a.no_ja: st["show_ja"] = False
     if a.hearing: st["hearing"] = a.hearing
+    if a.fast: st["fast"] = True
     if st["genre"] not in GENRES: st["genre"] = "drama"
     if st["hearing"] not in HEARING_MODELS: st["hearing"] = "turbo"
     save_settings(st)
@@ -596,7 +623,7 @@ def main():
         t.start()
 
     display.status("字幕準備好了 — 播放影片吧", "拖曳這條字幕可以移動位置")
-    log(f"Listening ({rate} Hz, {st['hearing']}, {st['genre']}). Play a Japanese video. Ctrl+C to stop.")
+    log(f"Listening ({rate} Hz, {st['hearing']}, {st['genre']}, {'FAST' if st.get('fast') else 'normal'} mode). Play a Japanese video. Ctrl+C to stop.")
     try:
         while not stop.is_set():
             time.sleep(0.3)

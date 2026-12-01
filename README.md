@@ -7,7 +7,7 @@ Works over any app or website, even full-screen video. Runs 100% on your Mac: no
 
 ![livesub preview](docs/preview.png)
 
-[繁體中文說明在下方 ↓](#繁體中文) · [What's new in v1.3](#whats-new-in-v13)
+[繁體中文說明在下方 ↓](#繁體中文) · [What's new](#whats-new-in-v14)
 
 ```
 Mac audio ──► Whisper (speech → Japanese text) ──► Qwen via Ollama (Japanese → 繁中) ──► floating subtitle bar
@@ -57,6 +57,7 @@ If no permission prompt appears: System Settings → Privacy & Security → Scre
 |---|---|
 | Open the menu | Click the speech-bubble icon in the menu bar, press **⌃⌥S**, or right-click the subtitle bar |
 | Choose a genre | Menu → 影片類型: drama, anime, variety. Adjusts the translation tone |
+| Fast mode | Menu → 快速模式: subtitles sooner, occasionally shorter sentences |
 | Bigger/smaller text, hide Japanese | Menu |
 | Move the subtitles | Drag the bar |
 | Quit | Menu → 結束 livesub |
@@ -67,6 +68,7 @@ Advanced: run it from Terminal to see timings and use options:
 livesub --genre anime          # drama (default), anime, variety
 livesub --size 36 --no-ja      # bigger text, Chinese only
 livesub --no-translate         # Japanese subtitles only
+livesub --fast                 # fast mode: subtitles sooner
 livesub --hearing kotoba       # try the Japanese-specialized speech model
 livesub --model qwen3:14b      # use another Ollama model for translation
 ```
@@ -105,6 +107,11 @@ tccutil reset ScreenCapture local.livesub.app
 ollama rm qwen3:8b                                   # translation model
 rm -rf ~/.cache/huggingface/hub/models--mlx-community--whisper-large-v3-turbo   # speech model
 ```
+
+## What's new in v1.4
+
+- **v1.4.1:** fewer chopped sentences in fast mode, no more gaps in the Chinese line, and fast mode retries with full instructions instead of ever showing Japanese.
+- **Fast mode** (menu → 快速模式): subtitles appear sooner by using a shorter translation prompt, less context and a shorter wait for unfinished sentences. Toggle it any time; it's remembered.
 
 ## What's new in v1.3
 

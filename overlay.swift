@@ -59,6 +59,8 @@ final class Controller: NSObject {
     let guidePath = argValue("--guide")
     var genre = argValue("--genre") ?? "drama"
     var genreItems: [NSMenuItem] = []
+    var fast = args.contains("--fast")
+    var fastItem: NSMenuItem!
 
     let panel: NSPanel
     let bg = DragView()
@@ -151,6 +153,10 @@ final class Controller: NSObject {
         genreRoot.submenu = genreMenu
         m.addItem(genreRoot)
         m.addItem(.separator())
+        fastItem = item("快速模式（字幕更快出現）", #selector(toggleFast), "f")
+        fastItem.state = fast ? .on : .off
+        m.addItem(fastItem)
+        m.addItem(.separator())
         jaItem = item("顯示日文原文", #selector(toggleJa), "j")
         jaItem.state = showJa ? .on : .off
         m.addItem(jaItem)
@@ -182,6 +188,12 @@ final class Controller: NSObject {
         for gi in genreItems { gi.state = (gi.representedObject as? String) == key ? .on : .off }
         emit("genre", key)
         show(zh: "影片類型：\(sender.title)", ja: "")
+    }
+    @objc func toggleFast() {
+        fast.toggle()
+        fastItem.state = fast ? .on : .off
+        emit("fast", fast)
+        show(zh: fast ? "快速模式：開" : "快速模式：關", ja: fast ? "字幕更快，偶爾句子會比較短" : "")
     }
     @objc func bigger() { size = min(60, size + 4); applyLayout(); emit("size", Int(size)) }
     @objc func smaller() { size = max(16, size - 4); applyLayout(); emit("size", Int(size)) }
